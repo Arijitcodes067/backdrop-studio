@@ -1,6 +1,6 @@
 module.exports=async function handler(req,res){
   if(req.method!=="POST")return res.status(405).json({error:"Use POST."});
-  const prompt=req.body?.prompt?.trim?.();
+  const prompt=typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
   if(!prompt || prompt.length>600)return res.status(400).json({error:"Enter a prompt of 1–600 characters."});
   const {SCENE_API_URL,SCENE_API_TOKEN}=process.env;
   if(!SCENE_API_URL||!SCENE_API_TOKEN)return res.status(503).json({error:"Hosted text generation needs a configured inference endpoint. Colour studio is available now."});
