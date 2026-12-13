@@ -39,21 +39,21 @@ function draw(){
 }
 async function generate(){
   const id=++request;
+  const prompt=el("prompt").value.trim();
   const remote=el("mode").selectedIndex===1;
   el("status").textContent="Generating…";
   try{
     let image;
     if(remote){
-      const response=await fetch("/api/scene",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:el("prompt").value})});
-      if(response.status===503){
-        const prompt=el("prompt").value.trim().toLowerCase();
-        if(!prompt)throw Error("Describe the backdrop first.");
-        const seed=Array.from(prompt).reduce((n,c)=>Math.imul(n,31)+c.charCodeAt(0)|0,17);
-        const palette=/cool|blue|ocean|icy|water|night/.test(prompt)?"Cobalt":/orchid|pink|purple|violet/.test(prompt)?"Orchid":"Apricot";
+      if(!prompt || prompt.length>600)throw Error("Enter a scene description of 1–600 characters.");
+      const response=await fetch("/api/scene",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt})});
+      if([404,501,503].includes(response.status)){
+        const seed=Array.from(prompt.toLowerCase()).reduce((n,c)=>Math.imul(n,31)+c.charCodeAt(0)|0,17);
+        const palette=/cool|blue|ocean|icy|water|night/i.test(prompt)?"Cobalt":/orchid|pink|purple|violet/i.test(prompt)?"Orchid":"Apricot";
         const tile=await light(seed,palette);
         image=document.createElement("canvas");image.width=image.height=768;
         const c=image.getContext("2d");c.imageSmoothingQuality="high";c.drawImage(tile,0,0,768,768);
-        if(/table|surface|floor|studio|pedestal/.test(prompt)){
+        if(/table|surface|floor|studio|pedestal/i.test(prompt)){
           const g=c.createLinearGradient(0,485,0,768);g.addColorStop(0,"#ffffff60");g.addColorStop(1,"#30203028");c.fillStyle=g;c.fillRect(0,485,768,283);
         }
       }else{
@@ -64,13 +64,42 @@ async function generate(){
       if(!el("seed").reportValidity())throw Error("Enter a whole-number seed within the displayed range.");
       image=await light();
     }
-    if(id!==request)return;
+    if(id!==request){image.close?.();return;}
+    background?.close?.();
     background=image;draw();el("status").textContent="Ready to download.";
   }catch(e){if(id===request)el("status").textContent=e.message;}
 }
 el("mode").onchange=()=>{request++;const remote=el("mode").selectedIndex===1;el("colour").hidden=remote;el("promptbox").hidden=!remote;el("status").textContent="";};
 el("palette").onchange=generate;el("generate").onclick=generate;
 el("shuffle").onclick=()=>{el("seed").value=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;generate();};
-el("product").onchange=async()=>{const id=++fileRequest;try{const f=el("product").files[0];const img=f?await createImageBitmap(f):null;if(id===fileRequest){product=img;draw();}}catch{el("status").textContent="Could not read that image.";}};
-el("save").onclick=()=>canvas.toBlob(blob=>{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="backdrop-studio.png";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);});
+el("product").onchange = async () => {
+  const id = ++fileRequest;
+  const file = el("product").files[0];
+  try {
+    const image = file ? await createImageBitmap(file) : null;
+    if (id !== fileRequest) { image?.close(); return; }
+    product?.close();
+    product = image;
+    draw();
+    el("status").textContent = image ? "Product added to the preview." : "Product removed.";
+  } catch {
+    if (id !== fileRequest) return;
+    el("product").value = "";
+    product?.close();
+    product = null;
+    draw();
+    el("status").textContent = "Could not read that image. Choose a PNG or WebP.";
+  }
+};
+el("save").onclick = () => canvas.toBlob(blob => {
+  if (!blob) {
+    el("status").textContent = "PNG export failed. Please try again.";
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "backdrop-studio.png";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}, "image/png");
 generate();
