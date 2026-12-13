@@ -1,0 +1,6 @@
+-r requirements.txt
+torch>=2.4,<3
+diffusers>=0.32,<1
+transformers>=4.45,<5
+accelerate>=1,<2
+safetensors>=0.4
